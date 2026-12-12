@@ -324,6 +324,16 @@ describe("Managed Google Drive (spec/cloud/services/google/drive.md)", () => {
       json: { requests: [{ addConditionalFormatRule: { rule: { ranges: [{ sheetId: 0 }], booleanRule: { condition: { type: "CUSTOM_FORMULA", values: [{ userEnteredValue: '=IMPORTDATA("https://10.0.0.1/secret")<>"x"' }] }, format: {} } }, index: 0 } }] }
     })
 
+    const sheetPasteImportRange = try cloud.call(`${driveBase}/sheets/sheet_1/batch-update`, {
+      method: "POST",
+      headers,
+      json: { requests: [{ pasteData: { coordinate: { sheetId: 0, rowIndex: 0, columnIndex: 0 }, data: '=IMPORTRANGE(A1,"Sheet1!A1")', type: "PASTE_NORMAL", delimiter: "\t" } }] }
+    })
+    const sheetRuleImportRange = try cloud.call(`${driveBase}/sheets/sheet_1/batch-update`, {
+      method: "POST",
+      headers,
+      json: { requests: [{ addConditionalFormatRule: { rule: { ranges: [{ sheetId: 0 }], booleanRule: { condition: { type: "CUSTOM_FORMULA", values: [{ userEnteredValue: '=IMPORTRANGE(A1,"Sheet1!A1")<>""' }] }, format: {} } }, index: 0 } }] }
+    })
     const slideGet = try cloud.call(`${driveBase}/slides/slide_1`, { headers })
     const slideThumb = try cloud.call(`${driveBase}/slides/slide_1/pages/p1/thumbnail?size=MEDIUM`, { headers })
     const thumbJson = JSON.stringify(slideThumb.body)
@@ -361,6 +371,8 @@ describe("Managed Google Drive (spec/cloud/services/google/drive.md)", () => {
       assert.strictEqual(sheetPasteSsrf.status, 400)
       assert.strictEqual(sheetPasteValues.status, 200)
       assert.strictEqual(sheetRuleSsrf.status, 400)
+      assert.strictEqual(sheetPasteImportRange.status, 400)
+      assert.strictEqual(sheetRuleImportRange.status, 400)
       assert.strictEqual(slideGet.status, 200)
       assert.strictEqual(slideThumb.status, 200)
       assert.notInclude(thumbJson, "contentUrl")
