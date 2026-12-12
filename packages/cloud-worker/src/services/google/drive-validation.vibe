@@ -549,7 +549,7 @@ export effect function assertBatchRequestsSafe(requests: ReadonlyArray<unknown>)
   }
 }
 
-const fetchingSheetFunctions = ["IMAGE", "IMPORTDATA", "IMPORTXML", "IMPORTHTML", "IMPORTFEED"] as const
+const fetchingSheetFunctions = ["IMAGE", "IMPORTDATA", "IMPORTXML", "IMPORTHTML", "IMPORTFEED", "IMPORTRANGE"] as const
 
 effect function assertFetchingFormulaSafe(formula: string): void!Refused {
   let index = 0
@@ -625,7 +625,13 @@ effect function assertFetchingFormulaSafe(formula: string): void!Refused {
     if (formula[cursor] !== "," && formula[cursor] !== ";" && formula[cursor] !== ")") {
       throw refused("InvalidRequest")
     }
-    try assertExternalImageUrl(url)
+    if (name === "IMPORTRANGE") {
+      if (!/^https:\/\/docs\.google\.com\/spreadsheets\//.test(url) && !/^[A-Za-z0-9_-]{20,}$/.test(url)) {
+        throw refused("InvalidRequest")
+      }
+    } else {
+      try assertExternalImageUrl(url)
+    }
     index = cursor
   }
 }
