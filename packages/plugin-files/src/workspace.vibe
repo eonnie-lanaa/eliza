@@ -1,7 +1,7 @@
 // spec/files/workspace.md, "Story: Keep the agent's working files inside its workspace"; spec/files/workspace.md, "A workspace path is relative, has no parent segment or NUL, and names the root only where a folder is asked for"; spec/files/workspace.md, "A call touches a file only when its real location is inside the workspace, and a write never follows a link"
 module node {
   import { constants } from "node:fs"
-  import { lstat, mkdir, open, readdir, readFile, realpath, stat } from "node:fs/promises"
+  import { lstat, mkdir, open, readdir, realpath, stat } from "node:fs/promises"
   import * as path from "node:path"
   import type { Resolved } from "../gen/files__workspace.ts"
 
@@ -41,7 +41,18 @@ module node {
   }
 
   export async function readTarget(target: string, encoding: "utf8" | "base64"): Promise<string> {
-    return readFile(target, encoding)
+    const handle = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    try {
+      // A hard link leaf resolves inside the workspace, but its inode is
+      // also a file outside it: reading it would leak that file. A
+      // workspace file with another link, or a non-regular leaf such as a
+      // FIFO whose read would block, is refused.
+      const info = await handle.stat()
+      if (!info.isFile() || info.nlink > 1) throw new Error("workspace read target is not a single-link regular file")
+      return await handle.readFile(encoding)
+    } finally {
+      await handle.close()
+    }
   }
 
   export async function writeTarget(target: string, content: string, encoding: "utf8" | "base64"): Promise<void> {
