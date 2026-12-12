@@ -549,6 +549,121 @@ export effect function assertBatchRequestsSafe(requests: ReadonlyArray<unknown>)
   }
 }
 
+const fetchingSheetFunctions = ["IMAGE", "IMPORTDATA", "IMPORTXML", "IMPORTHTML", "IMPORTFEED"] as const
+
+effect function assertFetchingFormulaSafe(formula: string): void!Refused {
+  let index = 0
+  while (index < formula.length) {
+    const char = formula[index] ?? ""
+    if (char === '"') {
+      index += 1
+      while (index < formula.length) {
+        if (formula[index] === '"') {
+          if (formula[index + 1] === '"') {
+            index += 2
+          } else {
+            index += 1
+            break
+          }
+        } else {
+          index += 1
+        }
+      }
+      continue
+    }
+    if (char === "'") {
+      let closing = index + 1
+      while (closing < formula.length) {
+        if (formula[closing] === "'") {
+          if (formula[closing + 1] === "'") closing += 2
+          else break
+        } else closing += 1
+      }
+      if (formula[closing + 1] === "!") {
+        index = closing + 1
+        continue
+      }
+    }
+    const previous = index === 0 ? "" : formula[index - 1] ?? ""
+    const name = /[A-Za-z0-9_.]/.test(previous)
+      ? undefined
+      : fetchingSheetFunctions.find((candidate) => formula.slice(index, index + candidate.length).toUpperCase() === candidate)
+    if (name === undefined) {
+      index += 1
+      continue
+    }
+    let cursor = index + name.length
+    while (cursor < formula.length && /\s/.test(formula[cursor] ?? "")) cursor += 1
+    if (formula[cursor] !== "(") {
+      index += name.length
+      continue
+    }
+    cursor += 1
+    while (cursor < formula.length && /\s/.test(formula[cursor] ?? "")) cursor += 1
+    if (formula[cursor] !== '"') throw refused("InvalidRequest")
+    cursor += 1
+    let url = ""
+    let closed = false
+    while (cursor < formula.length) {
+      const current = formula[cursor] ?? ""
+      if (current === '"') {
+        if (formula[cursor + 1] === '"') {
+          url += '"'
+          cursor += 2
+        } else {
+          closed = true
+          cursor += 1
+          break
+        }
+      } else {
+        url += current
+        cursor += 1
+      }
+    }
+    if (!closed) throw refused("InvalidRequest")
+    while (cursor < formula.length && /\s/.test(formula[cursor] ?? "")) cursor += 1
+    if (formula[cursor] !== "," && formula[cursor] !== ";" && formula[cursor] !== ")") {
+      throw refused("InvalidRequest")
+    }
+    try assertExternalImageUrl(url)
+    index = cursor
+  }
+}
+
+effect function assertPivotTablesSafe(node: unknown, depth: number): void!Refused {
+  if (depth > 20 || typeof node !== "object" || node === null) return
+  if (Array.isArray(node)) {
+    for (const item of node) try assertPivotTablesSafe(item, depth + 1)
+    return
+  }
+  const record = node as Readonly<Record<string, unknown>>
+  const pivot = record.pivotTable
+  if (pivot !== undefined) {
+    if (typeof pivot !== "object" || pivot === null || Array.isArray(pivot)) throw refused("InvalidRequest")
+    const values = (pivot as Readonly<Record<string, unknown>>).values
+    if (values !== undefined) {
+      if (!Array.isArray(values)) throw refused("InvalidRequest")
+      for (const value of values) {
+        if (typeof value === "object" && value !== null) {
+          const formula = (value as Readonly<Record<string, unknown>>).formula
+          if (formula !== undefined && typeof formula !== "string") throw refused("InvalidRequest")
+          if (typeof formula === "string") try assertFetchingFormulaSafe(formula)
+        }
+      }
+    }
+  }
+  for (const value of Object.values(record)) {
+    if (typeof value === "object" && value !== null) try assertPivotTablesSafe(value, depth + 1)
+  }
+}
+
+export effect function assertSheetBatchPivotFormulasSafe(requests: ReadonlyArray<unknown>): void!Refused {
+  for (const entry of requests) {
+    if (typeof entry !== "object" || entry === null) throw refused("InvalidRequest")
+    try assertPivotTablesSafe(entry, 0)
+  }
+}
+
 export function isExternalPermissionTarget(ownerEmail: string, type: string, emailAddress?: string, domain?: string): boolean {
   if (type === "anyone") return true
   const normalizedOwner = ownerEmail.trim().toLowerCase()
