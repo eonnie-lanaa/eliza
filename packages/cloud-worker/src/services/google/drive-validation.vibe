@@ -584,7 +584,8 @@ export effect function assertSheetValuesSafe(values: ReadonlyArray<unknown>): vo
   for (const row of values) {
     if (!Array.isArray(row)) continue
     for (const cell of row) {
-      if (typeof cell === "string" && cell.trimStart().startsWith("=")) try assertSheetFormulaSafe(cell)
+      const text = typeof cell === "string" ? cell.trimStart() : ""
+      if (text.startsWith("=") || text.startsWith("+")) try assertSheetFormulaSafe(cell)
     }
   }
 }

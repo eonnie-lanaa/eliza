@@ -318,6 +318,11 @@ describe("Managed Google Drive (spec/cloud/services/google/drive.md)", () => {
       headers,
       json: { range: "Sheet1!A1", values: [["=IMPORTDATA(\"https://example.com/\" & \"feed.csv\")"]] }
     })
+    const sheetPlusFormulaSsrf = try cloud.call(`${driveBase}/sheets/sheet_1/values/append`, {
+      method: "POST",
+      headers,
+      json: { range: "Sheet1!A1", values: [[" +IMPORTXML(\"https://10.0.0.1/secret\", \"//title\")"]] }
+    })
     const sheetBatchFormulaSsrf = try cloud.call(`${driveBase}/sheets/sheet_1/batch-update`, {
       method: "POST",
       headers,
@@ -365,6 +370,7 @@ describe("Managed Google Drive (spec/cloud/services/google/drive.md)", () => {
       assert.strictEqual(sheetBatch.status, 200)
       assert.strictEqual(sheetFormulaSsrf.status, 400)
       assert.strictEqual(sheetFormulaConcat.status, 400)
+      assert.strictEqual(sheetPlusFormulaSsrf.status, 400)
       assert.strictEqual(sheetBatchFormulaSsrf.status, 400)
       assert.strictEqual(sheetRawFormulaText.status, 200)
       assert.strictEqual(slideGet.status, 200)
