@@ -1,0 +1,29 @@
+// spec/assistant/names.md, "A title that is the name wins, and otherwise the titles that hold the name's words are the candidates"
+import { assert, it } from "@effect/vitest"
+import { namedAmong, reminderNameText } from "../src/reminders.vibe"
+
+const items = [
+  { id: "reminder-1", title: "call mom" },
+  { id: "\u200b", title: "\u2800" },
+  { id: "reminder-3", title: " \u200bwater plants\uFFFC " },
+]
+const named = (target: string) => namedAmong(items, target, (item) => item.id, (item) => item.title).map((item) => item.id)
+
+it("blank-rendering reminder name text reads as unset", () => {
+  assert.strictEqual(reminderNameText("\u200b"), undefined)
+  assert.strictEqual(reminderNameText("\u0301"), undefined)
+  assert.strictEqual(reminderNameText("\uFFFF"), undefined)
+  assert.strictEqual(reminderNameText("\uFFFE"), undefined)
+  assert.strictEqual(reminderNameText("e\u0301"), "e\u0301")
+})
+
+it("no reminder is named by a blank-rendering target", () => {
+  assert.deepStrictEqual(named("\uFFFF"), [])
+  assert.deepStrictEqual(named("\u2800"), [])
+  assert.deepStrictEqual(named("\u200b"), [])
+  assert.deepStrictEqual(named("\u0301call mom"), [])
+  assert.deepStrictEqual(named("call\u200bmom"), [])
+  assert.deepStrictEqual(named(" reminder-1 "), ["reminder-1"])
+  assert.deepStrictEqual(named(" \u200bcall mom\uFFFC "), ["reminder-1"])
+  assert.deepStrictEqual(named("water plants"), ["reminder-3"])
+})
